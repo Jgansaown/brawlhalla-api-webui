@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="system">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <title>Brawlhalla API v1 WebUI — Rankings, Player Stats &amp; Guilds</title>
+  <meta name="description" content="Browser WebUI for the Brawlhalla Developer API v1: search ranked leaderboards for Brawlhalla IDs, inspect player stats, legends, 2v2 teams, and guild rosters.">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="api.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="header-inner container">
+      <div class="brand-group">
+        <a href="#rankings" class="brand-link" aria-label="Brawlhalla API WebUI Home">
+          <span class="brand-emblem" aria-hidden="true">⚔️</span>
+          <span class="brand-text">
+            <strong>Brawlhalla</strong>
+            <span class="brand-sub">API v1 WebUI</span>
+          </span>
+        </a>
+
+        <nav class="primary-nav" aria-label="Primary views">
+          <a href="#rankings" id="nav-rankings" class="nav-tab is-active" aria-current="page">Leaderboards</a>
+          <a href="#player" id="nav-player" class="nav-tab">Player Profile</a>
+          <a href="#guild" id="nav-guild" class="nav-tab">Guild Explorer</a>
+        </nav>
+      </div>
+
+      <div class="header-actions">
+        <form id="quick-lookup-form" class="quick-lookup" aria-label="Direct ID lookup">
+          <label for="quick-lookup-type" class="sr-only">Lookup type</label>
+          <select id="quick-lookup-type" name="type" aria-label="ID type">
+            <option value="player">Player ID</option>
+            <option value="guild">Guild ID</option>
+          </select>
+          <label for="quick-lookup-id" class="sr-only">Numeric ID</label>
+          <input
+            id="quick-lookup-id"
+            name="id"
+            type="text"
+            inputmode="numeric"
+            pattern="[0-9]+"
+            placeholder="Enter ID (e.g. 4697805)"
+            autocomplete="off"
+            required
+          >
+          <button type="submit" id="quick-lookup-submit" class="btn btn-primary btn-sm">Go</button>
+        </form>
+
+        <div class="utility-buttons">
+          <button type="button" id="theme-toggle-btn" class="btn btn-ghost btn-sm" title="Switch color theme" aria-label="Switch color theme">
+            <span id="theme-icon" aria-hidden="true">🌓</span>
+            <span id="theme-label" class="hide-sm">Auto</span>
+          </button>
+          <button type="button" id="open-settings-btn" class="btn btn-outline btn-sm" aria-haspopup="dialog" aria-controls="settings-dialog">
+            <span id="connection-dot" class="status-dot is-direct" aria-hidden="true"></span>
+            <span>API / CORS</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div id="saved-recent-bar" class="saved-recent-bar" hidden>
+      <div class="container saved-recent-inner">
+        <div id="saved-group" class="chip-group" hidden>
+          <span class="chip-group-label">★ Saved:</span>
+          <div id="saved-chips" class="chip-list"></div>
+        </div>
+        <div id="recent-group" class="chip-group" hidden>
+          <span class="chip-group-label">Recent:</span>
+          <div id="recent-chips" class="chip-list"></div>
+          <button type="button" id="clear-recent-btn" class="btn-link" title="Clear recent lookups">Clear</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div id="global-alert" class="global-alert container" role="alert" hidden>
+    <div class="alert-card">
+      <div class="alert-body">
+        <strong id="global-alert-title">Connection Error</strong>
+        <p id="global-alert-text"></p>
+      </div>
+      <div class="alert-actions">
+        <button type="button" id="global-alert-settings-btn" class="btn btn-primary btn-sm">Configure CORS Proxy</button>
+        <button type="button" id="global-alert-retry-btn" class="btn btn-outline btn-sm">Retry</button>
+        <button type="button" id="global-alert-dismiss-btn" class="btn btn-ghost btn-sm" aria-label="Dismiss alert">✕</button>
+      </div>
+    </div>
+  </div>
+
+  <main id="main-content" class="container main-content">
+    <!-- ==================== VIEW 1: LEADERBOARD SEARCH ==================== -->
+    <section id="view-rankings" class="view-section" aria-labelledby="rankings-heading">
+      <div class="section-header">
+        <div>
+          <h1 id="rankings-heading">Ranked Leaderboard Search</h1>
+          <p class="section-subtitle">
+            Search <code>GET /v1/leaderboard/ranked</code> by username, game mode, and region to find any player's <strong>Brawlhalla ID</strong> and inspect their profile.
+          </p>
+        </div>
+      </div>
+
+      <form id="rankings-form" class="card filter-panel">
+        <div class="filter-grid">
+          <div class="field">
+            <label for="rankings-mode">Game Mode</label>
+            <select id="rankings-mode" name="game_mode">
+              <option value="1v1" selected>Ranked 1v1</option>
+              <option value="2v2">Ranked 2v2</option>
+              <option value="3v3">Ranked 3v3</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="rankings-region">Region</label>
+            <select id="rankings-region" name="region">
+              <option value="ALL" selected>ALL (Global)</option>
+              <option value="US-E">US-E (US East)</option>
+              <option value="US-W">US-W (US West)</option>
+              <option value="EU">EU (Europe)</option>
+              <option value="SEA">SEA (Southeast Asia)</option>
+              <option value="BRZ">BRZ (Brazil)</option>
+              <option value="AUS">AUS (Australia)</option>
+              <option value="JPN">JPN (Japan)</option>
+              <option value="SA">SA (Southern Africa)</option>
+              <option value="ME">ME (Middle East)</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="rankings-orderby">Order By</label>
+            <select id="rankings-orderby" name="order_by">
+              <option value="rating" selected>Current Rating</option>
+              <option value="best_rating">Peak Rating</option>
+              <option value="wl_ratio">Win / Loss Ratio</option>
+              <option value="wins">Total Wins</option>
+              <option value="games">Games Played</option>
+            </select>
+          </div>
+
+          <div class="field field-search">
+            <label for="rankings-search">Player / Team Name</label>
+            <input
+              id="rankings-search"
+              name="search"
+              type="search"
+              placeholder="Search username (leave blank for top rankings)..."
+              autocomplete="off"
+            >
+          </div>
+
+          <div class="field field-actions">
+            <button type="submit" id="rankings-submit-btn" class="btn btn-primary">Search Rankings</button>
+            <button type="button" id="rankings-reset-btn" class="btn btn-outline">Reset</button>
+          </div>
+        </div>
+      </form>
+
+      <div class="toolbar-row">
+        <p id="rankings-status" class="status-line" aria-live="polite">Ready to load rankings…</p>
+
+        <div id="rankings-pagination-top" class="pagination-bar" aria-label="Leaderboard pagination">
+          <button type="button" id="rankings-prev-btn" class="btn btn-outline btn-sm" disabled>← Prev</button>
+          <div class="page-jump">
+            <label for="rankings-page-input">Page</label>
+            <input id="rankings-page-input" type="number" min="1" max="1000" value="1" inputmode="numeric">
+            <span id="rankings-total-pages" class="muted">of 1</span>
+          </div>
+          <button type="button" id="rankings-next-btn" class="btn btn-outline btn-sm" disabled>Next →</button>
+        </div>
+      </div>
+
+      <div class="card table-card">
+        <div id="rankings-table-wrap" class="table-scroll">
+          <table class="data-table" id="rankings-table">
+            <thead>
+              <tr>
+                <th scope="col">Rank</th>
+                <th scope="col">Player / Team</th>
+                <th scope="col">Brawlhalla ID(s)</th>
+                <th scope="col">Region</th>
+                <th scope="col">Tier</th>
+                <th scope="col" class="num">Rating</th>
+                <th scope="col" class="num">Peak</th>
+                <th scope="col" class="num">W / L (Winrate)</th>
+                <th scope="col" class="actions-col">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="rankings-tbody"></tbody>
+          </table>
+        </div>
+
+        <div id="rankings-empty" class="empty-state" hidden>
+          <p id="rankings-empty-text">No leaderboard entries matched your search.</p>
+        </div>
+      </div>
+
+      <div id="rankings-pagination-bottom" class="toolbar-row pagination-footer" hidden>
+        <span id="rankings-page-label-bottom" class="muted">Page 1</span>
+        <div class="pagination-bar">
+          <button type="button" id="rankings-prev-btn-bottom" class="btn btn-outline btn-sm">← Prev Page</button>
+          <button type="button" id="rankings-next-btn-bottom" class="btn btn-outline btn-sm">Next Page →</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 2: PLAYER PROFILE ==================== -->
+    <section id="view-player" class="view-section" aria-labelledby="player-heading" hidden>
+      <div id="player-lookup-empty" class="card empty-lookup-card">
+        <h1 id="player-heading">Player Stats Lookup</h1>
+        <p class="section-subtitle">
+          Enter a numeric <code>brawlhalla_id</code> below, or <a href="#rankings">search by username on the Ranked Leaderboard</a> to find a player's ID.
+        </p>
+        <form id="player-direct-form" class="inline-lookup-form">
+          <label for="player-direct-input" class="sr-only">Brawlhalla ID</label>
+          <input
+            id="player-direct-input"
+            type="text"
+            inputmode="numeric"
+            pattern="[0-9]+"
+            placeholder="Enter Brawlhalla ID (e.g. 4697805)"
+            required
+          >
+          <button type="submit" class="btn btn-primary">Load Player Profile</button>
+        </form>
+      </div>
+
+      <div id="player-content" hidden>
+        <div class="breadcrumb-bar">
+          <a href="#rankings" class="btn btn-ghost btn-sm">← Back to Leaderboards</a>
+          <p id="player-status" class="status-line" aria-live="polite"></p>
+        </div>
+
+        <div class="card profile-hero">
+          <div class="profile-hero-main">
+            <div class="profile-title-row">
+              <h1 id="player-name" class="profile-name">—</h1>
+              <span id="player-tier-badge" class="tier-badge" hidden></span>
+            </div>
+            <div class="profile-meta-row">
+              <span class="id-pill">
+                ID: <code id="player-id-badge">—</code>
+              </span>
+              <button type="button" id="player-copy-id-btn" class="btn btn-outline btn-xs">Copy ID</button>
+              <button type="button" id="player-bookmark-btn" class="btn btn-outline btn-xs" aria-pressed="false">☆ Save Player</button>
+              <div id="player-region-badges" class="badge-list"></div>
+            </div>
+          </div>
+
+          <div class="profile-mode-box">
+            <span class="mode-label">Stats Mode (<code>/v1/player/stats</code>)</span>
+            <div id="player-mode-switcher" class="segmented-control" role="group" aria-label="Player stats game mode">
+              <button type="button" class="seg-btn is-active" data-mode="all">All (Lifetime)</button>
+              <button type="button" class="seg-btn" data-mode="ranked_1v1">Ranked 1v1</button>
+              <button type="button" class="seg-btn" data-mode="ranked_3v3">Ranked 3v3</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="player-overview-cards" class="metrics-grid" aria-label="Account summary statistics"></div>
+
+        <div class="two-col-panels">
+          <div id="player-guild-card" class="card subpanel">
+            <h2>Guild Membership</h2>
+            <div id="player-guild-body"></div>
+          </div>
+
+          <div id="player-combat-card" class="card subpanel">
+            <h2>Gadget &amp; Unarmed Metrics</h2>
+            <div id="player-combat-grid" class="mini-stat-grid"></div>
+          </div>
+        </div>
+
+        <!-- Per-Legend Breakdown -->
+        <div class="card section-block">
+          <div class="block-header">
+            <div>
+              <h2>Legend Breakdown</h2>
+              <p id="legends-count-label" class="muted">Enriched with <code>/v1/legends</code> metadata</p>
+            </div>
+            <div class="block-filters">
+              <label for="legends-filter-input" class="sr-only">Filter legends by name</label>
+              <input id="legends-filter-input" type="search" placeholder="Filter legend...">
+              <label for="legends-weapon-filter" class="sr-only">Filter by weapon</label>
+              <select id="legends-weapon-filter">
+                <option value="">All Weapons</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="table-scroll">
+            <table class="data-table" id="legends-table">
+              <thead>
+                <tr>
+                  <th scope="col">
+                    <button type="button" class="sort-btn" data-table="legends" data-sort-key="legend_name">Legend</button>
+                  </th>
+                  <th scope="col">Weapons</th>
+                  <th scope="col" class="num" aria-sort="descending">
+                    <button type="button" class="sort-btn is-sorted" data-table="legends" data-sort-key="games" data-dir="desc">Games ↓</button>
+                  </th>
+                  <th scope="col" class="num">
+                    <button type="button" class="sort-btn" data-table="legends" data-sort-key="wins">Wins</button>
+                  </th>
+                  <th scope="col" class="num">
+                    <button type="button" class="sort-btn" data-table="legends" data-sort-key="winrate">Winrate</button>
+                  </th>
+                  <th scope="col" class="num">
+                    <button type="button" class="sort-btn" data-table="legends" data-sort-key="rating">Rating / Peak</button>
+                  </th>
+                  <th scope="col">Tier</th>
+                  <th scope="col" class="num">
+                    <button type="button" class="sort-btn" data-table="legends" data-sort-key="kos">KOs / Falls</button>
+                  </th>
+                  <th scope="col" class="num">
+                    <button type="button" class="sort-btn" data-table="legends" data-sort-key="damage_dealt">Dmg Dealt</button>
+                  </th>
+                  <th scope="col" class="num">
+                    <button type="button" class="sort-btn" data-table="legends" data-sort-key="match_time">Time Played</button>
+                  </th>
+                </tr>
+              </thead>
+              <tbody id="legends-tbody"></tbody>
+            </table>
+          </div>
+          <div id="legends-empty" class="empty-state" hidden>
+            <p>No legend statistics found for the current mode and filter.</p>
+          </div>
+        </div>
+
+        <!-- 2v2 Ranked Teams -->
+        <div class="card section-block">
+          <div class="block-header">
+            <div>
+              <h2>Ranked 2v2 Teams</h2>
+              <p id="teams-count-label" class="muted">From <code>/v1/player/teams</code></p>
+            </div>
+            <div class="block-filters">
+              <label for="teams-filter-input" class="sr-only">Filter 2v2 teams</label>
+              <input id="teams-filter-input" type="search" placeholder="Filter partner or team name...">
+            </div>
+          </div>
+
+          <div class="table-scroll">
+            <table class="data-table" id="teams-table">
+              <thead>
+                <tr>
+                  <th scope="col">Team Name</th>
+                  <th scope="col">Teammate(s)</th>
+                  <th scope="col">Region</th>
+                  <th scope="col">Tier</th>
+                  <th scope="col" class="num" aria-sort="descending">
+                    <button type="button" class="sort-btn is-sorted" data-table="teams" data-sort-key="rating" data-dir="desc">Rating ↓</button>
+                  </th>
+                  <th scope="col" class="num">
+                    <button type="button" class="sort-btn" data-table="teams" data-sort-key="peak_rating">Peak</button>
+                  </th>
+                  <th scope="col" class="num">
+                    <button type="button" class="sort-btn" data-table="teams" data-sort-key="games">Games</button>
+                  </th>
+                  <th scope="col" class="num">
+                    <button type="button" class="sort-btn" data-table="teams" data-sort-key="winrate">Winrate</button>
+                  </th>
+                </tr>
+              </thead>
+              <tbody id="teams-tbody"></tbody>
+            </table>
+          </div>
+          <div id="teams-empty" class="empty-state" hidden>
+            <p>No ranked 2v2 teams recorded for this player this season.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 3: GUILD EXPLORER ==================== -->
+    <section id="view-guild" class="view-section" aria-labelledby="guild-heading" hidden>
+      <div class="card filter-panel">
+        <div class="guild-search-bar">
+          <div>
+            <h1 id="guild-heading">Guild Explorer</h1>
+            <p class="section-subtitle">Inspect guild level, XP, and full member roster via <code>/v1/guild/stats</code> &amp; <code>/v1/guild/members</code>.</p>
+          </div>
+          <form id="guild-lookup-form" class="inline-lookup-form">
+            <label for="guild-lookup-input" class="sr-only">Guild ID</label>
+            <input
+              id="guild-lookup-input"
+              type="text"
+              inputmode="numeric"
+              pattern="[0-9]+"
+              placeholder="Enter Guild ID (e.g. 12345)"
+              required
+            >
+            <button type="submit" class="btn btn-primary">Load Guild</button>
+          </form>
+        </div>
+      </div>
+
+      <p id="guild-status" class="status-line" aria-live="polite"></p>
+
+      <div id="guild-empty" class="card empty-state">
+        <p>Enter a numeric <code>guild_id</code> above, or open any player's profile to jump directly to their guild.</p>
+      </div>
+
+      <div id="guild-content" hidden>
+        <div class="card profile-hero">
+          <div class="profile-hero-main">
+            <div class="profile-title-row">
+              <h2 id="guild-name" class="profile-name">—</h2>
+            </div>
+            <div class="profile-meta-row">
+              <span class="id-pill">
+                Guild ID: <code id="guild-id-badge">—</code>
+              </span>
+              <button type="button" id="guild-copy-id-btn" class="btn btn-outline btn-xs">Copy Guild ID</button>
+              <button type="button" id="guild-bookmark-btn" class="btn btn-outline btn-xs" aria-pressed="false">☆ Save Guild</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="guild-overview-cards" class="metrics-grid" aria-label="Guild summary metrics"></div>
+
+        <div class="card section-block">
+          <div class="block-header">
+            <div>
+              <h2>Guild Members Roster</h2>
+              <p id="guild-members-count" class="muted">Click any member to inspect their Player Profile</p>
+            </div>
+            <div class="block-filters">
+              <label for="guild-member-filter" class="sr-only">Filter guild members</label>
+              <input id="guild-member-filter" type="search" placeholder="Filter member name or rank...">
+            </div>
+          </div>
+
+          <div class="table-scroll">
+            <table class="data-table" id="guild-members-table">
+              <thead>
+                <tr>
+                  <th scope="col">Member</th>
+                  <th scope="col">Brawlhalla ID</th>
+                  <th scope="col">Guild Rank</th>
+                  <th scope="col" class="num" aria-sort="descending">
+                    <button type="button" class="sort-btn is-sorted" data-table="guildMembers" data-sort-key="xp" data-dir="desc">Guild XP ↓</button>
+                  </th>
+                  <th scope="col" class="num">
+                    <button type="button" class="sort-btn" data-table="guildMembers" data-sort-key="guild_points">Guild Points</button>
+                  </th>
+                  <th scope="col" class="num">
+                    <button type="button" class="sort-btn" data-table="guildMembers" data-sort-key="join_date">Joined</button>
+                  </th>
+                  <th scope="col" class="actions-col">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="guild-members-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== COLLAPSIBLE RAW API INSPECTOR ==================== -->
+    <details id="api-inspector-details" class="card api-inspector">
+      <summary class="inspector-summary">
+        <span class="inspector-title">
+          <span>{ } Raw API Request &amp; JSON Inspector</span>
+          <span id="inspector-count-badge" class="pill-count">0 calls</span>
+        </span>
+        <span class="inspector-hint">Click to toggle live request URLs &amp; payloads</span>
+      </summary>
+      <div class="inspector-body">
+        <div class="inspector-toolbar">
+          <span class="muted">Most recent Brawlhalla API v1 calls made by this browser session:</span>
+          <button type="button" id="inspector-clear-btn" class="btn btn-ghost btn-xs">Clear Log</button>
+        </div>
+        <div id="inspector-entries" class="inspector-entries">
+          <p class="muted">No API requests recorded yet.</p>
+        </div>
+      </div>
+    </details>
+  </main>
+
+  <footer class="site-footer container">
+    <p>
+      Powered by <a href="https://dev.brawlhalla.com/" target="_blank" rel="noopener noreferrer">Brawlhalla Developer API v1</a>
+      (2,000 req / 5 min public rate limit). Pure client-side HTML, CSS &amp; JS.
+    </p>
+  </footer>
+
+  <!-- ==================== API & CORS PROXY SETTINGS DIALOG ==================== -->
+  <dialog id="settings-dialog" class="settings-dialog" closedby="any" aria-labelledby="settings-title">
+    <form id="settings-form" method="dialog" class="dialog-inner">
+      <div class="dialog-header">
+        <h2 id="settings-title">API &amp; CORS Proxy Settings</h2>
+        <button type="button" id="settings-close-btn" class="btn btn-ghost btn-sm" aria-label="Close settings">✕</button>
+      </div>
+
+      <div class="dialog-body">
+        <p class="dialog-intro">
+          By default, this app calls <code>https://api.brawlhalla.com/v1</code> directly from your browser. If your browser blocks cross-origin requests (CORS), enable a CORS proxy below.
+        </p>
+
+        <fieldset class="radio-group">
+          <legend>Connection Mode</legend>
+
+          <label class="radio-option">
+            <input type="radio" name="proxyMode" value="direct" checked>
+            <span>
+              <strong>Direct to Brawlhalla API (Default)</strong>
+              <small>Calls <code>https://api.brawlhalla.com/v1/...</code> directly with zero intermediaries.</small>
+            </span>
+          </label>
+
+          <label class="radio-option">
+            <input type="radio" name="proxyMode" value="corsproxy">
+            <span>
+              <strong>Public Proxy — corsproxy.io</strong>
+              <small>Wraps requests via <code>https://corsproxy.io/?url={url}</code> (for local/dev testing).</small>
+            </span>
+          </label>
+
+          <label class="radio-option">
+            <input type="radio" name="proxyMode" value="allorigins">
+            <span>
+              <strong>Public Proxy — allorigins.win</strong>
+              <small>Wraps requests via <code>https://api.allorigins.win/raw?url={url}</code> (for local/dev testing).</small>
+            </span>
+          </label>
+
+          <label class="radio-option">
+            <input type="radio" name="proxyMode" value="custom">
+            <span>
+              <strong>Custom Proxy URL / Base Endpoint</strong>
+              <small>Use <code>{url}</code> for an encoded target URL parameter, or provide a reverse-proxy base URL replacing <code>https://api.brawlhalla.com/v1</code>.</small>
+            </span>
+          </label>
+        </fieldset>
+
+        <div id="custom-proxy-field" class="field" hidden>
+          <label for="settings-custom-url">Custom Proxy Template or Base URL</label>
+          <input
+            id="settings-custom-url"
+            type="url"
+            placeholder="https://my-worker.example.workers.dev/?url={url}"
+            autocomplete="off"
+          >
+        </div>
+
+        <div class="field">
+          <label for="settings-api-key">Optional API Key <span class="muted">(Not required for API v1)</span></label>
+          <input
+            id="settings-api-key"
+            type="text"
+            placeholder="Leave blank for public Brawlhalla API v1"
+            autocomplete="off"
+          >
+        </div>
+
+        <div class="test-connection-row">
+          <button type="button" id="settings-test-btn" class="btn btn-outline btn-sm">Test Connection (/v1/leaderboard/ranked)</button>
+          <span id="settings-test-result" class="status-line" aria-live="polite"></span>
+        </div>
+      </div>
+
+      <div class="dialog-footer">
+        <button type="button" id="settings-reset-btn" class="btn btn-ghost btn-sm">Reset Defaults</button>
+        <div class="dialog-footer-right">
+          <button type="button" id="settings-cancel-btn" class="btn btn-outline btn-sm">Cancel</button>
+          <button type="submit" id="settings-save-btn" class="btn btn-primary btn-sm">Save &amp; Reload Data</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
+</body>
+</html>
